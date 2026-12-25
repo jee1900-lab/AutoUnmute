@@ -3,8 +3,8 @@
 اینڈرائڈ ایپ جو فون کو سائلنٹ/وائبریٹ کرنے کے بعد خود بخود واپس **نارمل (Ring)** موڈ پر لے آتی ہے۔
 
 ## ڈاؤن لوڈ اور انسٹال (Download APK)
-- **[AutoUnmute-v1.0.0.apk ڈاؤن لوڈ کریں](https://github.com/jee1900-lab/AutoUnmute/releases/download/v1.0.0/AutoUnmute-v1.0.0.apk)**
-- یا تمام ریلیزز یہاں دیکھیں: https://github.com/jee1900-lab/AutoUnmute/releases/latest
+- **[AutoUnmute-v1.0.0.apk ڈاؤن لوڈ کریں](https://github.com/jee1900-lab/AutoUnmute/raw/main/releases/AutoUnmute-v1.0.0.apk)**
+- یا فائل پیج کھول کر **Download raw file** دبائیں: https://github.com/jee1900-lab/AutoUnmute/blob/main/releases/AutoUnmute-v1.0.0.apk
 
 
 ## خصوصیات (Features)
