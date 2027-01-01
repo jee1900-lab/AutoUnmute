@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import com.autounmute.app.data.AppLanguage
 import com.autounmute.app.data.DailySchedule
+import com.autounmute.app.data.DateReminder
+import com.autounmute.app.system.BeepPlayer
+import com.autounmute.app.ui.DateReminderEditorDialog
 import com.autounmute.app.ui.PermissionsSnapshot
 import com.autounmute.app.ui.PrayerScreen
 import com.autounmute.app.ui.ScheduleEditorDialog
@@ -83,6 +86,7 @@ class MainActivity : ComponentActivity() {
                     language = coordinator.prefs.language,
                     activeTimer = coordinator.prefs.activeTimer,
                     schedules = coordinator.prefs.getSchedules(),
+                    dateReminders = coordinator.prefs.getDateReminders(),
                     prayerSlots = coordinator.prefs.getPrayerSlots(),
                     prayerMode = coordinator.prefs.prayerMode,
                     prayerRestoreVolume = coordinator.prefs.prayerRestoreVolumePercent,
@@ -91,6 +95,8 @@ class MainActivity : ComponentActivity() {
                     autoDetectMinutes = coordinator.prefs.autoDetectDurationMinutes,
                     autoDetectScope = coordinator.prefs.autoDetectScope,
                     notifyOnUnmute = coordinator.prefs.notifyOnAutoUnmute,
+                    beepOnMuteUnmute = coordinator.prefs.beepOnMuteUnmute,
+                    showLockscreenCountdown = coordinator.prefs.showLockscreenCountdown,
                     defaultManualMinutes = coordinator.prefs.defaultManualMinutes,
                     defaultSilentMode = coordinator.prefs.defaultSilentMode,
                     defaultRestoreVolume = coordinator.prefs.defaultRestoreVolumePercent,
@@ -132,6 +138,7 @@ class MainActivity : ComponentActivity() {
                             coordinator.prefs.language = lang
                             coordinator.notifications.ensureChannels()
                             coordinator.reschedulePrayerTimes()
+                            coordinator.refreshTimerNotificationAndWidget()
                         },
                         onStartSilent = { minutes, mode, restoreVol ->
                             coordinator.prefs.defaultManualMinutes = minutes
@@ -147,7 +154,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onExtend15 = { coordinator.extendActiveTimer(15) },
                         onRestoreNow = {
-                            val ok = coordinator.restoreNormalNow(showAlert = false)
+                            val ok = coordinator.restoreNormalNow(showAlert = false, playBeep = true)
                             if (!ok) {
                                 Toast.makeText(this, strings.missingDndToast, Toast.LENGTH_SHORT).show()
                                 runCatching { startActivity(coordinator.audio.openDndSettingsIntent()) }
@@ -170,6 +177,19 @@ class MainActivity : ComponentActivity() {
                         onToggleNotifyOnUnmute = { enabled ->
                             coordinator.prefs.notifyOnAutoUnmute = enabled
                         },
+                        onToggleBeepOnMuteUnmute = { enabled ->
+                            coordinator.prefs.beepOnMuteUnmute = enabled
+                        },
+                        onToggleLockscreenCountdown = { enabled ->
+                            coordinator.prefs.showLockscreenCountdown = enabled
+                            coordinator.refreshTimerNotificationAndWidget()
+                        },
+                        onTestMuteBeep = {
+                            BeepPlayer.playMuteBeeps(this, enabled = true)
+                        },
+                        onTestUnmuteBeep = {
+                            BeepPlayer.playUnmuteBeeps(this, enabled = true)
+                        },
                         onUpdatePrayerSlot = { slot ->
                             coordinator.updatePrayerSlot(slot)
                         },
@@ -190,6 +210,15 @@ class MainActivity : ComponentActivity() {
                         },
                         onDeleteSchedule = { id ->
                             coordinator.deleteSchedule(id)
+                        },
+                        onSaveDateAlarm = { reminder ->
+                            coordinator.upsertDateReminder(reminder)
+                        },
+                        onToggleDateAlarm = { id, enabled ->
+                            coordinator.toggleDateReminder(id, enabled)
+                        },
+                        onDeleteDateAlarm = { id ->
+                            coordinator.deleteDateReminder(id)
                         },
                         onGrantDnd = {
                             runCatching { startActivity(coordinator.audio.openDndSettingsIntent()) }
@@ -248,6 +277,7 @@ private data class Snapshot(
     val language: AppLanguage,
     val activeTimer: com.autounmute.app.data.ActiveTimer?,
     val schedules: List<DailySchedule>,
+    val dateReminders: List<DateReminder>,
     val prayerSlots: List<PrayerTimeSlot>,
     val prayerMode: com.autounmute.app.data.SilentMode,
     val prayerRestoreVolume: Int,
@@ -256,6 +286,8 @@ private data class Snapshot(
     val autoDetectMinutes: Int,
     val autoDetectScope: com.autounmute.app.data.AutoDetectScope,
     val notifyOnUnmute: Boolean,
+    val beepOnMuteUnmute: Boolean,
+    val showLockscreenCountdown: Boolean,
     val defaultManualMinutes: Int,
     val defaultSilentMode: com.autounmute.app.data.SilentMode,
     val defaultRestoreVolume: Int,
@@ -278,6 +310,10 @@ private fun AutoUnmuteScaffold(
     onAutoDetectMinutesChange: (Int) -> Unit,
     onAutoDetectScopeChange: (com.autounmute.app.data.AutoDetectScope) -> Unit,
     onToggleNotifyOnUnmute: (Boolean) -> Unit,
+    onToggleBeepOnMuteUnmute: (Boolean) -> Unit,
+    onToggleLockscreenCountdown: (Boolean) -> Unit,
+    onTestMuteBeep: () -> Unit,
+    onTestUnmuteBeep: () -> Unit,
     onUpdatePrayerSlot: (PrayerTimeSlot) -> Unit,
     onSetAllPrayersEnabled: (Boolean) -> Unit,
     onPrayerModeChange: (com.autounmute.app.data.SilentMode) -> Unit,
@@ -285,6 +321,9 @@ private fun AutoUnmuteScaffold(
     onSaveSchedule: (DailySchedule) -> Unit,
     onToggleSchedule: (String, Boolean) -> Unit,
     onDeleteSchedule: (String) -> Unit,
+    onSaveDateAlarm: (DateReminder) -> Unit,
+    onToggleDateAlarm: (String, Boolean) -> Unit,
+    onDeleteDateAlarm: (String) -> Unit,
     onGrantDnd: () -> Unit,
     onGrantNotifications: () -> Unit,
     onGrantExactAlarm: () -> Unit,
@@ -292,8 +331,11 @@ private fun AutoUnmuteScaffold(
     onClearHistory: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showYearlySubTab by remember { mutableStateOf(false) }
     var editingSchedule by remember { mutableStateOf<DailySchedule?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var editingDateReminder by remember { mutableStateOf<DateReminder?>(null) }
+    var showDateEditor by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -329,13 +371,21 @@ private fun AutoUnmuteScaffold(
             if (selectedTab == 2) {
                 FloatingActionButton(
                     onClick = {
-                        editingSchedule = null
-                        showEditor = true
+                        if (showYearlySubTab) {
+                            editingDateReminder = null
+                            showDateEditor = true
+                        } else {
+                            editingSchedule = null
+                            showEditor = true
+                        }
                     },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = strings.addSchedule)
+                    Icon(
+                        Icons.Outlined.Add,
+                        contentDescription = if (showYearlySubTab) strings.addDateAlarm else strings.addSchedule
+                    )
                 }
             }
         },
@@ -402,7 +452,12 @@ private fun AutoUnmuteScaffold(
                 )
                 2 -> SchedulesScreen(
                     strings = strings,
+                    language = snapshot.language,
+                    nowMillis = nowMillis,
+                    showYearlySubTab = showYearlySubTab,
+                    onSubTabChange = { showYearlySubTab = it },
                     schedules = snapshot.schedules,
+                    dateReminders = snapshot.dateReminders,
                     onAddClick = {
                         editingSchedule = null
                         showEditor = true
@@ -416,7 +471,17 @@ private fun AutoUnmuteScaffold(
                         showEditor = true
                     },
                     onToggleSchedule = onToggleSchedule,
-                    onDeleteSchedule = onDeleteSchedule
+                    onDeleteSchedule = onDeleteSchedule,
+                    onAddDateAlarmClick = {
+                        editingDateReminder = null
+                        showDateEditor = true
+                    },
+                    onEditDateAlarmClick = { reminder ->
+                        editingDateReminder = reminder
+                        showDateEditor = true
+                    },
+                    onToggleDateAlarm = onToggleDateAlarm,
+                    onDeleteDateAlarm = onDeleteDateAlarm
                 )
                 3 -> SettingsScreen(
                     strings = strings,
@@ -425,6 +490,8 @@ private fun AutoUnmuteScaffold(
                     autoDetectMinutes = snapshot.autoDetectMinutes,
                     autoDetectScope = snapshot.autoDetectScope,
                     notifyOnUnmute = snapshot.notifyOnUnmute,
+                    beepOnMuteUnmute = snapshot.beepOnMuteUnmute,
+                    showLockscreenCountdown = snapshot.showLockscreenCountdown,
                     permissions = snapshot.permissions,
                     history = snapshot.history,
                     onLanguageChange = onLanguageChange,
@@ -432,6 +499,10 @@ private fun AutoUnmuteScaffold(
                     onAutoDetectMinutesChange = onAutoDetectMinutesChange,
                     onAutoDetectScopeChange = onAutoDetectScopeChange,
                     onToggleNotifyOnUnmute = onToggleNotifyOnUnmute,
+                    onToggleBeepOnMuteUnmute = onToggleBeepOnMuteUnmute,
+                    onToggleLockscreenCountdown = onToggleLockscreenCountdown,
+                    onTestMuteBeep = onTestMuteBeep,
+                    onTestUnmuteBeep = onTestUnmuteBeep,
                     onGrantDnd = onGrantDnd,
                     onGrantNotifications = onGrantNotifications,
                     onGrantExactAlarm = onGrantExactAlarm,
@@ -450,6 +521,19 @@ private fun AutoUnmuteScaffold(
             onSave = { schedule ->
                 onSaveSchedule(schedule)
                 showEditor = false
+            }
+        )
+    }
+
+    if (showDateEditor) {
+        DateReminderEditorDialog(
+            strings = strings,
+            language = snapshot.language,
+            existing = editingDateReminder,
+            onDismiss = { showDateEditor = false },
+            onSave = { reminder ->
+                onSaveDateAlarm(reminder)
+                showDateEditor = false
             }
         )
     }

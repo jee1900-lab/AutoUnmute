@@ -37,7 +37,9 @@ enum class HistoryEventType {
     UNMUTED,
     EXTENDED,
     CANCELLED,
-    PERMISSION_MISSING
+    PERMISSION_MISSING,
+    DATE_ALARM_TRIGGERED,
+    DATE_ALARM_SNOOZED
 }
 
 data class ActiveTimer(
@@ -91,4 +93,19 @@ data class HistoryEntry(
     val timestampMillis: Long = System.currentTimeMillis(),
     val eventType: HistoryEventType,
     val detail: String = ""
+)
+
+data class DateReminder(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val note: String = "",
+    val year: Int,
+    val month: Int, // 1..12
+    val day: Int,   // 1..31
+    val hour: Int,  // 0..23
+    val minute: Int, // 0..59
+    val repeatYearly: Boolean = false,
+    val alsoSilence: Boolean = false,
+    val silenceMinutes: Int = 30,
+    val enabled: Boolean = true
 )

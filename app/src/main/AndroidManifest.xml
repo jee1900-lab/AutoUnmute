@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:name=".AutoUnmuteApp"
@@ -45,6 +47,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Full-screen alarm bell screen for full-year date schedule reminders -->
+        <activity
+            android:name=".AlarmRingingActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showOnLockScreen="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.AutoUnmute" />
+
         <!-- Foreground service that dynamically listens to ringer mode changes -->
         <service
             android:name=".service.RingerMonitorService"
@@ -54,6 +67,17 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Monitors ringer mode changes to automatically restore ring volume after a user-configured duration." />
+        </service>
+
+        <!-- Foreground service that rings alarm bell for scheduled date reminders -->
+        <service
+            android:name=".service.AlarmBellService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Rings a scheduled alarm bell and shows a full-screen reminder when a user-configured date and time arrives." />
         </service>
 
         <!-- Quick Settings Tile for one-tap temporary silent timer -->
@@ -68,7 +92,7 @@
             </intent-filter>
         </service>
 
-        <!-- Handles alarm callbacks for manual timers, auto-detect unmute, and daily schedules -->
+        <!-- Handles alarm callbacks for manual timers, auto-detect unmute, daily schedules, and date alarms -->
         <receiver
             android:name=".receiver.AlarmReceiver"
             android:enabled="true"
@@ -85,6 +109,19 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
+        </receiver>
+
+        <!-- Live countdown widget for home screen / lock screen -->
+        <receiver
+            android:name=".widget.TimerWidgetProvider"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/timer_widget_info" />
         </receiver>
 
     </application>

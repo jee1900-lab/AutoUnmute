@@ -61,6 +61,20 @@ class PrefsStore(context: Context) {
             notifyChanged()
         }
 
+    var beepOnMuteUnmute: Boolean
+        get() = prefs.getBoolean(KEY_BEEP_ON_MUTE_UNMUTE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BEEP_ON_MUTE_UNMUTE, value).apply()
+            notifyChanged()
+        }
+
+    var showLockscreenCountdown: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_LOCKSCREEN_COUNTDOWN, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SHOW_LOCKSCREEN_COUNTDOWN, value).apply()
+            notifyChanged()
+        }
+
     // ---- Manual timer defaults ----
     var defaultManualMinutes: Int
         get() = prefs.getInt(KEY_DEFAULT_MANUAL_MINUTES, 30)
@@ -298,6 +312,59 @@ class PrefsStore(context: Context) {
         notifyChanged()
     }
 
+    // ---- Full-Year Date Reminders ----
+    fun getDateReminders(): List<DateReminder> {
+        val raw = prefs.getString(KEY_DATE_REMINDERS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(
+                        DateReminder(
+                            id = obj.getString("id"),
+                            title = obj.getString("title"),
+                            note = obj.optString("note", ""),
+                            year = obj.getInt("year"),
+                            month = obj.getInt("month"),
+                            day = obj.getInt("day"),
+                            hour = obj.getInt("hour"),
+                            minute = obj.getInt("minute"),
+                            repeatYearly = obj.optBoolean("repeatYearly", false),
+                            alsoSilence = obj.optBoolean("alsoSilence", false),
+                            silenceMinutes = obj.optInt("silenceMinutes", 30),
+                            enabled = obj.optBoolean("enabled", true)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveDateReminders(reminders: List<DateReminder>) {
+        val arr = JSONArray()
+        reminders.forEach { r ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", r.id)
+                    put("title", r.title)
+                    put("note", r.note)
+                    put("year", r.year)
+                    put("month", r.month)
+                    put("day", r.day)
+                    put("hour", r.hour)
+                    put("minute", r.minute)
+                    put("repeatYearly", r.repeatYearly)
+                    put("alsoSilence", r.alsoSilence)
+                    put("silenceMinutes", r.silenceMinutes)
+                    put("enabled", r.enabled)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_DATE_REMINDERS, arr.toString()).apply()
+        notifyChanged()
+    }
+
     companion object {
         private const val PREFS_NAME = "auto_unmute_prefs"
         private const val MAX_HISTORY = 25
@@ -307,6 +374,8 @@ class PrefsStore(context: Context) {
         private const val KEY_AUTO_DETECT_MINUTES = "auto_detect_minutes"
         private const val KEY_AUTO_DETECT_SCOPE = "auto_detect_scope"
         private const val KEY_NOTIFY_ON_UNMUTE = "notify_on_unmute"
+        private const val KEY_BEEP_ON_MUTE_UNMUTE = "beep_on_mute_unmute"
+        private const val KEY_SHOW_LOCKSCREEN_COUNTDOWN = "show_lockscreen_countdown"
         private const val KEY_DEFAULT_MANUAL_MINUTES = "default_manual_minutes"
         private const val KEY_DEFAULT_SILENT_MODE = "default_silent_mode"
         private const val KEY_DEFAULT_RESTORE_VOLUME = "default_restore_volume"
@@ -314,6 +383,7 @@ class PrefsStore(context: Context) {
         private const val KEY_LAST_APP_CHANGE = "last_app_change"
         private const val KEY_ACTIVE_TIMER = "active_timer"
         private const val KEY_SCHEDULES = "schedules"
+        private const val KEY_DATE_REMINDERS = "date_reminders"
         private const val KEY_HISTORY = "history"
         private const val KEY_PRAYER_SLOTS = "prayer_slots"
         private const val KEY_PRAYER_MODE = "prayer_mode"

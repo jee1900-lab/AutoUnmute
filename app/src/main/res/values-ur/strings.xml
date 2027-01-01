@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">آٹو ان میوٹ</string>
     <string name="tile_label">عارضی سائلنٹ</string>
+    <string name="widget_description">فون سائلنٹ ہونے پر اسکرین پر لائیو کاؤنٹ ڈاؤن ٹائمر دکھاتا ہے</string>
 </resources>

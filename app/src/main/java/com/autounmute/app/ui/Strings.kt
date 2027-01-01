@@ -85,7 +85,42 @@ data class AppStrings(
     val sourceLabel: (TimerSource) -> String,
     val historyLabel: (HistoryEventType) -> String,
     val dayShort: (Int) -> String,
-    val formatDuration: (Int) -> String
+    val formatDuration: (Int) -> String,
+    // Beep & Lock Screen settings
+    val soundAndDisplayTitle: String,
+    val beepAlertsTitle: String,
+    val beepAlertsSubtitle: String,
+    val testMuteBeep: String,
+    val testUnmuteBeep: String,
+    val lockscreenCountdownTitle: String,
+    val lockscreenCountdownSubtitle: String,
+    val widgetTipTitle: String,
+    val widgetTipBody: String,
+    // Full-Year Date Alarms
+    val schedulesTabDaily: String,
+    val schedulesTabYearly: String,
+    val addDateAlarm: String,
+    val editDateAlarm: String,
+    val dateAlarmTitleLabel: String,
+    val dateAlarmNoteLabel: String,
+    val pickDateLabel: String,
+    val pickTimeLabel: String,
+    val repeatYearlyLabel: String,
+    val repeatYearlySubtitle: String,
+    val alsoSilenceLabel: String,
+    val alsoSilenceSubtitle: String,
+    val dateAlarmBellHint: String,
+    val emptyDateAlarmsTitle: String,
+    val emptyDateAlarmsBody: String,
+    val dateAlarmPastWarning: String,
+    val dateAlarmToday: String,
+    val dateAlarmTomorrow: String,
+    val dateAlarmDaysLeft: (Long) -> String,
+    val dateAlarmExpired: String,
+    val presetDoctor: String,
+    val presetBill: String,
+    val presetAnniversary: String,
+    val presetEvent: String
 )
 
 private fun urduStrings() = AppStrings(
@@ -182,6 +217,8 @@ private fun urduStrings() = AppStrings(
             HistoryEventType.EXTENDED -> "ٹائمر میں اضافہ کیا گیا"
             HistoryEventType.CANCELLED -> "ٹائمر منسوخ کیا گیا"
             HistoryEventType.PERMISSION_MISSING -> "DND اجازت موجود نہیں تھی"
+            HistoryEventType.DATE_ALARM_TRIGGERED -> "تاریخ الارم کی گھنٹی بجی"
+            HistoryEventType.DATE_ALARM_SNOOZED -> "تاریخ الارم 10 منٹ مؤخر"
         }
     },
     dayShort = { calDay ->
@@ -202,7 +239,40 @@ private fun urduStrings() = AppStrings(
             min % 60 == 0 -> "${min / 60} گھنٹہ"
             else -> "${min / 60} گھنٹہ ${min % 60} منٹ"
         }
-    }
+    },
+    soundAndDisplayTitle = "بیپ آواز اور لاک اسکرین",
+    beepAlertsTitle = "میوٹ اور ان میوٹ پر بیپ آواز",
+    beepAlertsSubtitle = "بند ہوتے وقت 3 بیپ (بیپ بیپ بیپ) اور آن ہوتے وقت 2 بیپ کی واضح آواز",
+    testMuteBeep = "میوٹ بیپ چیک کریں",
+    testUnmuteBeep = "ان میوٹ بیپ چیک کریں",
+    lockscreenCountdownTitle = "لاک اسکرین پر کاؤنٹ ڈاؤن ٹائمر",
+    lockscreenCountdownSubtitle = "موبائل جیب سے نکالتے ہی اسکرین پر لائیو باقی وقت دیکھیں",
+    widgetTipTitle = "ہوم اسکرین ویجیٹ بھی دستیاب ہے",
+    widgetTipBody = "اپنی اسکرین پر لائیو ٹائمر دیکھنے کے لیے 'Auto Unmute' ویجیٹ شامل کریں۔",
+    schedulesTabDaily = "روزانہ شیڈول",
+    schedulesTabYearly = "تاریخ و سال الارم",
+    addDateAlarm = "نیا تاریخ الارم",
+    editDateAlarm = "تاریخ الارم تبدیل کریں",
+    dateAlarmTitleLabel = "شیڈول / یاد دہانی کا نام",
+    dateAlarmNoteLabel = "تفصیل (اختیاری)",
+    pickDateLabel = "تاریخ / مہینہ / سال",
+    pickTimeLabel = "وقت",
+    repeatYearlyLabel = "ہر سال دہرائیں",
+    repeatYearlySubtitle = "اسی تاریخ اور مہینے پر ہر سال الارم بجے گا",
+    alsoSilenceLabel = "الارم پر فون سائلنٹ بھی کریں",
+    alsoSilenceSubtitle = "الارم کے ساتھ عارضی سائلنٹ ٹائمر بھی شروع ہو جائے گا",
+    dateAlarmBellHint = "الارم کی گھنٹی اس وقت بجے گی",
+    emptyDateAlarmsTitle = "ابھی کوئی تاریخ الارم نہیں",
+    emptyDateAlarmsBody = "2027، 2028، 2030 یا کسی بھی سال کی تاریخ، مہینہ اور وقت سیٹ کریں — مقررہ وقت پر الارم کی طرح گھنٹی بجے گی۔",
+    dateAlarmPastWarning = "یہ تاریخ اور وقت گزر چکا ہے — براہ کرم آئندہ کی تاریخ منتخب کریں۔",
+    dateAlarmToday = "آج",
+    dateAlarmTomorrow = "کل",
+    dateAlarmDaysLeft = { days -> "$days دن باقی" },
+    dateAlarmExpired = "مکمل ہو گیا",
+    presetDoctor = "ڈاکٹر",
+    presetBill = "بل ادائیگی",
+    presetAnniversary = "سالگرہ",
+    presetEvent = "اہم کام"
 )
 
 private fun englishStrings() = AppStrings(
@@ -299,6 +369,8 @@ private fun englishStrings() = AppStrings(
             HistoryEventType.EXTENDED -> "Timer extended"
             HistoryEventType.CANCELLED -> "Timer cancelled"
             HistoryEventType.PERMISSION_MISSING -> "DND permission missing"
+            HistoryEventType.DATE_ALARM_TRIGGERED -> "Date alarm bell rang"
+            HistoryEventType.DATE_ALARM_SNOOZED -> "Date alarm snoozed 10m"
         }
     },
     dayShort = { calDay ->
@@ -319,7 +391,40 @@ private fun englishStrings() = AppStrings(
             min % 60 == 0 -> "${min / 60}h"
             else -> "${min / 60}h ${min % 60}m"
         }
-    }
+    },
+    soundAndDisplayTitle = "Beep Alerts & Lock Screen",
+    beepAlertsTitle = "Beep on Mute & Unmute",
+    beepAlertsSubtitle = "Plays 3 beeps when muting and 2 rising beeps when unmuting",
+    testMuteBeep = "Test Mute Beep",
+    testUnmuteBeep = "Test Unmute Beep",
+    lockscreenCountdownTitle = "Lock Screen Countdown Timer",
+    lockscreenCountdownSubtitle = "See live ticking countdown directly on your lock screen",
+    widgetTipTitle = "Home Screen Widget Available",
+    widgetTipBody = "Add the 'Auto Unmute' widget to your home screen for a live countdown at a glance.",
+    schedulesTabDaily = "Daily",
+    schedulesTabYearly = "Date Alarms",
+    addDateAlarm = "New Date Alarm",
+    editDateAlarm = "Edit Date Alarm",
+    dateAlarmTitleLabel = "Reminder Title",
+    dateAlarmNoteLabel = "Note (optional)",
+    pickDateLabel = "Date / Month / Year",
+    pickTimeLabel = "Time",
+    repeatYearlyLabel = "Repeat every year",
+    repeatYearlySubtitle = "Rings on this date and month every year",
+    alsoSilenceLabel = "Also silence phone",
+    alsoSilenceSubtitle = "Start a temporary silent timer when the alarm rings",
+    dateAlarmBellHint = "Alarm bell rings at this time",
+    emptyDateAlarmsTitle = "No date alarms yet",
+    emptyDateAlarmsBody = "Schedule any date in 2027, 2028, 2030, or up to 2100 — your phone will ring like an alarm bell when the day arrives.",
+    dateAlarmPastWarning = "That date and time has already passed — please pick a future date.",
+    dateAlarmToday = "Today",
+    dateAlarmTomorrow = "Tomorrow",
+    dateAlarmDaysLeft = { days -> "$days days left" },
+    dateAlarmExpired = "Completed",
+    presetDoctor = "Doctor",
+    presetBill = "Bill Due",
+    presetAnniversary = "Anniversary",
+    presetEvent = "Event"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

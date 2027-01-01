@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Auto Unmute</string>
     <string name="tile_label">Temp Silent</string>
+    <string name="widget_description">Shows live countdown timer while your phone is silenced</string>
 </resources>

@@ -54,6 +54,22 @@ class NotificationHelper(
                 enableVibration(false)
             }
 
+            val lockscreenTimerChannel = NotificationChannel(
+                CHANNEL_TIMER_LOCKSCREEN,
+                if (isUrdu) "لاک اسکرین کاؤنٹ ڈاؤن ٹائمر" else "Lock Screen Countdown Timer",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = if (isUrdu) {
+                    "موبائل جیب سے نکالتے ہی لاک اسکرین پر لائیو کاؤنٹ ڈاؤن دکھاتا ہے"
+                } else {
+                    "Shows live ticking countdown directly on the lock screen"
+                }
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
+
             val eventChannel = NotificationChannel(
                 CHANNEL_EVENTS,
                 if (isUrdu) "آٹو ان میوٹ اطلاعات" else "Auto Unmute Alerts",
@@ -64,11 +80,13 @@ class NotificationHelper(
                 } else {
                     "Notifies when your phone is restored to normal mode"
                 }
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setShowBadge(true)
             }
 
             manager.createNotificationChannel(monitorChannel)
             manager.createNotificationChannel(timerChannel)
+            manager.createNotificationChannel(lockscreenTimerChannel)
             manager.createNotificationChannel(eventChannel)
         }
     }
@@ -77,26 +95,46 @@ class NotificationHelper(
         ensureChannels()
         val isUrdu = prefs.language == AppLanguage.URDU
         val openAppPi = openAppPendingIntent()
+        val now = System.currentTimeMillis()
 
-        return if (activeTimer != null && activeTimer.endTimeMillis > System.currentTimeMillis()) {
+        return if (activeTimer != null && activeTimer.endTimeMillis > now) {
+            val showOnLockscreen = prefs.showLockscreenCountdown
+            val channelId = if (showOnLockscreen) CHANNEL_TIMER_LOCKSCREEN else CHANNEL_TIMER
             val endClock = ScheduleCalculator.formatTimestampClock(activeTimer.endTimeMillis)
-            val title = if (isUrdu) {
-                "فون عارضی سائلنٹ ہے"
+            val remainingMs = (activeTimer.endTimeMillis - now).coerceAtLeast(0L)
+            val totalMs = activeTimer.totalDurationMillis.coerceAtLeast(1L)
+            val progressMax = (totalMs / 1000L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+            val progressVal = (remainingMs / 1000L).coerceIn(0L, progressMax.toLong()).toInt()
+
+            val title = if (activeTimer.label.isNotBlank()) {
+                if (isUrdu) "سائلنٹ (${activeTimer.label})" else "Silenced • ${activeTimer.label}"
             } else {
-                "Phone temporarily silenced"
+                if (isUrdu) "فون عارضی سائلنٹ ہے" else "Phone temporarily silenced"
             }
             val text = if (isUrdu) {
                 "خود بخود نارمل ہو گا: $endClock"
             } else {
                 "Auto-restores at $endClock"
             }
-            NotificationCompat.Builder(context, CHANNEL_TIMER)
+            NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_bell_off)
                 .setContentTitle(title)
                 .setContentText(text)
+                .setSubText(if (isUrdu) "باقی وقت" else "Remaining")
                 .setContentIntent(openAppPi)
+                .setWhen(activeTimer.endTimeMillis)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .setProgress(progressMax, progressVal, false)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setVisibility(
+                    if (showOnLockscreen) NotificationCompat.VISIBILITY_PUBLIC
+                    else NotificationCompat.VISIBILITY_PRIVATE
+                )
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setSilent(true)
                 .addAction(
                     0,
                     if (isUrdu) "ابھی نارمل کریں" else "Unmute Now",
@@ -112,7 +150,10 @@ class NotificationHelper(
                     if (isUrdu) "منسوخ" else "Cancel",
                     actionPendingIntent(AlarmReceiver.ACTION_CANCEL_TIMER, 2003)
                 )
-                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setPriority(
+                    if (showOnLockscreen) NotificationCompat.PRIORITY_HIGH
+                    else NotificationCompat.PRIORITY_LOW
+                )
                 .build()
         } else {
             val title = if (isUrdu) {
@@ -148,6 +189,7 @@ class NotificationHelper(
                 if (isUrdu) "آپ کا رنگر اور والیوم بحال کر دیا گیا ہے"
                 else "Your ringer mode and volume have been restored"
             )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openAppPendingIntent())
             .setAutoCancel(true)
             .build()
@@ -207,6 +249,7 @@ class NotificationHelper(
     companion object {
         const val CHANNEL_MONITOR = "auto_unmute_monitor"
         const val CHANNEL_TIMER = "auto_unmute_timer"
+        const val CHANNEL_TIMER_LOCKSCREEN = "auto_unmute_timer_lockscreen"
         const val CHANNEL_EVENTS = "auto_unmute_events"
 
         const val NOTIFICATION_MONITOR_ID = 101
