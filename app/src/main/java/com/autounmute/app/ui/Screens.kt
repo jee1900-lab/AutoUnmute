@@ -26,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AccessAlarm
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
@@ -36,6 +38,8 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.NotificationsPaused
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -78,8 +82,10 @@ import com.autounmute.app.data.ActiveTimer
 import com.autounmute.app.data.AppLanguage
 import com.autounmute.app.data.AutoDetectScope
 import com.autounmute.app.data.DailySchedule
+import com.autounmute.app.data.DateReminder
 import com.autounmute.app.data.HistoryEntry
 import com.autounmute.app.data.SilentMode
+import com.autounmute.app.util.DateReminderCalculator
 import com.autounmute.app.util.ScheduleCalculator
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -575,134 +581,384 @@ private fun ActiveTimerCard(
 @Composable
 fun SchedulesScreen(
     strings: AppStrings,
+    language: AppLanguage,
+    nowMillis: Long,
+    showYearlySubTab: Boolean,
+    onSubTabChange: (Boolean) -> Unit,
     schedules: List<DailySchedule>,
+    dateReminders: List<DateReminder>,
     onAddClick: () -> Unit,
     onAddPreset: (DailySchedule) -> Unit,
     onEditClick: (DailySchedule) -> Unit,
     onToggleSchedule: (String, Boolean) -> Unit,
-    onDeleteSchedule: (String) -> Unit
+    onDeleteSchedule: (String) -> Unit,
+    onAddDateAlarmClick: () -> Unit,
+    onEditDateAlarmClick: (DateReminder) -> Unit,
+    onToggleDateAlarm: (String, Boolean) -> Unit,
+    onDeleteDateAlarm: (String) -> Unit
 ) {
+    val sortedReminders = remember(dateReminders, nowMillis) {
+        dateReminders.sortedBy { reminder ->
+            DateReminderCalculator.nextTriggerTimeMillis(reminder, nowMillis) ?: Long.MAX_VALUE
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Segmented toggle between Daily recurring schedules & Full-Year Date Alarms
         item {
-            Text(
-                strings.quickPresets,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(
-                    onClick = {
-                        onAddPreset(
-                            DailySchedule(
-                                name = strings.presetSleep,
-                                startHour = 23,
-                                startMinute = 0,
-                                endHour = 6,
-                                endMinute = 30,
-                                daysOfWeek = DailySchedule.ALL_DAYS,
-                                mode = SilentMode.SILENT
-                            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    modifier = Modifier.weight(1f),
+                    selected = !showYearlySubTab,
+                    onClick = { onSubTabChange(false) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
                     },
-                    label = { Text("${strings.presetSleep} (11PM–6:30AM)") },
-                    leadingIcon = { Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp)) }
+                    label = {
+                        Text(
+                            strings.schedulesTabDaily,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
+                    }
                 )
-                AssistChip(
-                    onClick = {
-                        onAddPreset(
-                            DailySchedule(
-                                name = strings.presetMeeting,
-                                startHour = 9,
-                                startMinute = 0,
-                                endHour = 10,
-                                endMinute = 0,
-                                daysOfWeek = DailySchedule.WEEKDAYS,
-                                mode = SilentMode.VIBRATE
-                            )
+                FilterChip(
+                    modifier = Modifier.weight(1f),
+                    selected = showYearlySubTab,
+                    onClick = { onSubTabChange(true) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
                     },
-                    label = { Text("${strings.presetMeeting} (9–10AM)") },
-                    leadingIcon = { Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp)) }
-                )
-                AssistChip(
-                    onClick = {
-                        onAddPreset(
-                            DailySchedule(
-                                name = strings.presetPrayer,
-                                startHour = 13,
-                                startMinute = 15,
-                                endHour = 13,
-                                endMinute = 45,
-                                daysOfWeek = setOf(Calendar.FRIDAY),
-                                mode = SilentMode.SILENT
-                            )
+                    label = {
+                        Text(
+                            strings.schedulesTabYearly,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
                         )
-                    },
-                    label = { Text(strings.presetPrayer) },
-                    leadingIcon = { Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp)) }
+                    }
                 )
             }
         }
 
-        if (schedules.isEmpty()) {
+        if (!showYearlySubTab) {
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
+                Text(
+                    strings.quickPresets,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(
+                        onClick = {
+                            onAddPreset(
+                                DailySchedule(
+                                    name = strings.presetSleep,
+                                    startHour = 23,
+                                    startMinute = 0,
+                                    endHour = 6,
+                                    endMinute = 30,
+                                    daysOfWeek = DailySchedule.ALL_DAYS,
+                                    mode = SilentMode.SILENT
+                                )
+                            )
+                        },
+                        label = { Text("${strings.presetSleep} (11PM–6:30AM)") },
+                        leadingIcon = { Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp)) }
                     )
-                ) {
-                    Column(
+                    AssistChip(
+                        onClick = {
+                            onAddPreset(
+                                DailySchedule(
+                                    name = strings.presetMeeting,
+                                    startHour = 9,
+                                    startMinute = 0,
+                                    endHour = 10,
+                                    endMinute = 0,
+                                    daysOfWeek = DailySchedule.WEEKDAYS,
+                                    mode = SilentMode.VIBRATE
+                                )
+                            )
+                        },
+                        label = { Text("${strings.presetMeeting} (9–10AM)") },
+                        leadingIcon = { Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp)) }
+                    )
+                    AssistChip(
+                        onClick = {
+                            onAddPreset(
+                                DailySchedule(
+                                    name = strings.presetPrayer,
+                                    startHour = 13,
+                                    startMinute = 15,
+                                    endHour = 13,
+                                    endMinute = 45,
+                                    daysOfWeek = setOf(Calendar.FRIDAY),
+                                    mode = SilentMode.SILENT
+                                )
+                            )
+                        },
+                        label = { Text(strings.presetPrayer) },
+                        leadingIcon = { Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp)) }
+                    )
+                }
+            }
+
+            if (schedules.isEmpty()) {
+                item {
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(top = 12.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        )
                     ) {
-                        Icon(
-                            Icons.Outlined.Schedule,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                        )
-                        Text(
-                            strings.emptySchedulesTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            strings.emptySchedulesBody,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Button(onClick = onAddClick) {
-                            Icon(Icons.Outlined.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.addSchedule)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                            )
+                            Text(
+                                strings.emptySchedulesTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                strings.emptySchedulesBody,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(onClick = onAddClick) {
+                                Icon(Icons.Outlined.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(strings.addSchedule)
+                            }
                         }
                     }
                 }
+            } else {
+                items(schedules, key = { it.id }) { schedule ->
+                    ScheduleCard(
+                        strings = strings,
+                        schedule = schedule,
+                        onEdit = { onEditClick(schedule) },
+                        onToggle = { onToggleSchedule(schedule.id, it) },
+                        onDelete = { onDeleteSchedule(schedule.id) }
+                    )
+                }
             }
         } else {
-            items(schedules, key = { it.id }) { schedule ->
-                ScheduleCard(
-                    strings = strings,
-                    schedule = schedule,
-                    onEdit = { onEditClick(schedule) },
-                    onToggle = { onToggleSchedule(schedule.id, it) },
-                    onDelete = { onDeleteSchedule(schedule.id) }
+            if (sortedReminders.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Alarm,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                            )
+                            Text(
+                                strings.emptyDateAlarmsTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                strings.emptyDateAlarmsBody,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(onClick = onAddDateAlarmClick) {
+                                Icon(Icons.Outlined.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(strings.addDateAlarm)
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(sortedReminders, key = { it.id }) { reminder ->
+                    DateReminderCard(
+                        strings = strings,
+                        language = language,
+                        nowMillis = nowMillis,
+                        reminder = reminder,
+                        onEdit = { onEditDateAlarmClick(reminder) },
+                        onToggle = { onToggleDateAlarm(reminder.id, it) },
+                        onDelete = { onDeleteDateAlarm(reminder.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateReminderCard(
+    strings: AppStrings,
+    language: AppLanguage,
+    nowMillis: Long,
+    reminder: DateReminder,
+    onEdit: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+    onDelete: () -> Unit
+) {
+    val dateTimeText = DateReminderCalculator.formatDateTime(reminder, language)
+    val daysLeft = DateReminderCalculator.daysUntil(reminder, nowMillis)
+    val badgeText = when {
+        !reminder.enabled && !reminder.repeatYearly &&
+            DateReminderCalculator.nextTriggerTimeMillis(reminder.copy(enabled = true), nowMillis) == null ->
+            strings.dateAlarmExpired
+        daysLeft == 0L -> strings.dateAlarmToday
+        daysLeft == 1L -> strings.dateAlarmTomorrow
+        daysLeft != null -> strings.dateAlarmDaysLeft(daysLeft)
+        else -> null
+    }
+
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        reminder.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        dateTimeText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Switch(
+                    checked = reminder.enabled,
+                    onCheckedChange = onToggle
                 )
+            }
+
+            if (reminder.note.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    reminder.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (badgeText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        ) {
+                            Text(
+                                text = badgeText,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (reminder.repeatYearly) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Repeat,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                strings.repeatYearlyLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+                }
+                Row {
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Outlined.Edit, contentDescription = strings.editDateAlarm)
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            Icons.Outlined.DeleteOutline,
+                            contentDescription = strings.deleteSchedule,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
             }
         }
     }
@@ -811,6 +1067,8 @@ fun SettingsScreen(
     autoDetectMinutes: Int,
     autoDetectScope: AutoDetectScope,
     notifyOnUnmute: Boolean,
+    beepOnMuteUnmute: Boolean,
+    showLockscreenCountdown: Boolean,
     permissions: PermissionsSnapshot,
     history: List<HistoryEntry>,
     onLanguageChange: (AppLanguage) -> Unit,
@@ -818,6 +1076,10 @@ fun SettingsScreen(
     onAutoDetectMinutesChange: (Int) -> Unit,
     onAutoDetectScopeChange: (AutoDetectScope) -> Unit,
     onToggleNotifyOnUnmute: (Boolean) -> Unit,
+    onToggleBeepOnMuteUnmute: (Boolean) -> Unit,
+    onToggleLockscreenCountdown: (Boolean) -> Unit,
+    onTestMuteBeep: () -> Unit,
+    onTestUnmuteBeep: () -> Unit,
     onGrantDnd: () -> Unit,
     onGrantNotifications: () -> Unit,
     onGrantExactAlarm: () -> Unit,
@@ -829,6 +1091,134 @@ fun SettingsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Beep Alerts & Lock Screen Countdown Card
+        item {
+            ElevatedCard(shape = RoundedCornerShape(20.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        strings.soundAndDisplayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                strings.beepAlertsTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                strings.beepAlertsSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = beepOnMuteUnmute,
+                            onCheckedChange = onToggleBeepOnMuteUnmute
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = onTestMuteBeep
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.VolumeUp,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(strings.testMuteBeep, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = onTestUnmuteBeep
+                        ) {
+                            Icon(
+                                Icons.Outlined.NotificationsActive,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(strings.testUnmuteBeep, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                strings.lockscreenCountdownTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                strings.lockscreenCountdownSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = showLockscreenCountdown,
+                            onCheckedChange = onToggleLockscreenCountdown
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.PhoneAndroid,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Column {
+                                Text(
+                                    strings.widgetTipTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    strings.widgetTipBody,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Auto-detect Settings
         item {
             ElevatedCard(shape = RoundedCornerShape(20.dp)) {

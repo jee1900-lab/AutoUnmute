@@ -5,12 +5,16 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.autounmute.app.data.ActiveTimer
 import com.autounmute.app.data.DailySchedule
+import com.autounmute.app.data.DateReminder
 import com.autounmute.app.data.HistoryEventType
 import com.autounmute.app.data.PrefsStore
 import com.autounmute.app.data.SilentMode
 import com.autounmute.app.data.TimerSource
+import com.autounmute.app.service.AlarmBellService
 import com.autounmute.app.service.RingerMonitorService
+import com.autounmute.app.util.DateReminderCalculator
 import com.autounmute.app.util.ScheduleCalculator
+import com.autounmute.app.widget.TimerWidgetProvider
 
 /**
  * Single coordinator uniting AudioController, AlarmScheduler, NotificationHelper, and PrefsStore.
@@ -29,8 +33,7 @@ class TimerCoordinator(private val context: Context) {
         source: TimerSource = TimerSource.MANUAL,
         label: String = ""
     ): Boolean {
-        val applied = audio.applySilentMode(mode)
-        if (!applied) {
+        if (mode == SilentMode.SILENT && !audio.hasDndAccess()) {
             prefs.addHistory(HistoryEventType.PERMISSION_MISSING, "DND access needed")
             notifications.showPermissionMissingNotification()
             return false
@@ -46,6 +49,9 @@ class TimerCoordinator(private val context: Context) {
             restoreVolumePercent = restoreVolumePercent,
             label = label
         )
+
+        // Pre-mark app-initiated change so the monitor service won't treat it as manual silence
+        prefs.lastAppInitiatedChangeMillis = System.currentTimeMillis() + 1500L
         prefs.activeTimer = timer
         alarms.scheduleUnmuteAt(endMs)
         updateServiceNotification(timer)
@@ -55,6 +61,15 @@ class TimerCoordinator(private val context: Context) {
             HistoryEventType.MANUAL_SILENT,
             "$modeText • ${durationMinutes}m → ${ScheduleCalculator.formatTimestampClock(endMs)}"
         )
+
+        // Play 3 crisp mute beeps BEFORE silencing so they are clearly audible
+        BeepPlayer.playMuteBeeps(context, prefs.beepOnMuteUnmute) {
+            val applied = audio.applySilentMode(mode)
+            if (!applied) {
+                prefs.addHistory(HistoryEventType.PERMISSION_MISSING, "DND access needed")
+                notifications.showPermissionMissingNotification()
+            }
+        }
         return true
     }
 
@@ -88,13 +103,20 @@ class TimerCoordinator(private val context: Context) {
         alarms.scheduleUnmuteAt(endMs)
         updateServiceNotification(timer)
 
+        // Confirmation 3-beep cue via alarm stream so it's audible even after manual mute
+        BeepPlayer.playMuteBeeps(context, prefs.beepOnMuteUnmute)
+
         prefs.addHistory(
             HistoryEventType.AUTO_DETECTED,
             "${durationMinutes}m → ${ScheduleCalculator.formatTimestampClock(endMs)}"
         )
     }
 
-    fun restoreNormalNow(showAlert: Boolean = true): Boolean {
+    fun restoreNormalNow(
+        showAlert: Boolean = true,
+        playBeep: Boolean = true,
+        onBeepFinished: () -> Unit = {}
+    ): Boolean {
         val currentTimer = prefs.activeTimer
         val restoreVol = currentTimer?.restoreVolumePercent ?: prefs.defaultRestoreVolumePercent
 
@@ -102,6 +124,7 @@ class TimerCoordinator(private val context: Context) {
         if (!restored) {
             prefs.addHistory(HistoryEventType.PERMISSION_MISSING, "DND access needed to unmute")
             notifications.showPermissionMissingNotification()
+            onBeepFinished()
             return false
         }
 
@@ -113,6 +136,12 @@ class TimerCoordinator(private val context: Context) {
             notifications.showUnmutedNotification()
         }
         prefs.addHistory(HistoryEventType.UNMUTED, ScheduleCalculator.formatTimestampClock(System.currentTimeMillis()))
+
+        if (playBeep) {
+            BeepPlayer.playUnmuteBeeps(context, prefs.beepOnMuteUnmute, onBeepFinished)
+        } else {
+            onBeepFinished()
+        }
         return true
     }
 
@@ -250,56 +279,188 @@ class TimerCoordinator(private val context: Context) {
         reschedulePrayerTimes()
     }
 
-    fun handleScheduleStart(scheduleId: String) {
-        val schedule = getAllSchedules().firstOrNull { it.id == scheduleId } ?: return
-        if (!schedule.enabled) return
+    fun handleScheduleStart(scheduleId: String, onComplete: () -> Unit = {}) {
+        val schedule = getAllSchedules().firstOrNull { it.id == scheduleId } ?: run {
+            onComplete()
+            return
+        }
+        if (!schedule.enabled) {
+            onComplete()
+            return
+        }
 
         val now = System.currentTimeMillis()
         val endMs = ScheduleCalculator.endTimeForStart(schedule, now)
-        val applied = audio.applySilentMode(schedule.mode)
-        if (!applied) {
+
+        if (schedule.mode == SilentMode.SILENT && !audio.hasDndAccess()) {
             prefs.addHistory(HistoryEventType.PERMISSION_MISSING, schedule.name)
             notifications.showPermissionMissingNotification()
-        } else {
-            val timer = ActiveTimer(
-                endTimeMillis = endMs,
-                totalDurationMillis = (endMs - now).coerceAtLeast(60_000L),
-                source = TimerSource.SCHEDULE,
-                targetMode = schedule.mode,
-                restoreVolumePercent = schedule.restoreVolumePercent,
-                scheduleId = schedule.id,
-                label = schedule.name
-            )
-            prefs.activeTimer = timer
-            updateServiceNotification(timer)
-            prefs.addHistory(
-                HistoryEventType.SCHEDULE_STARTED,
-                "${schedule.name} → ${ScheduleCalculator.formatTimestampClock(endMs)}"
-            )
+            alarms.scheduleNextFor(schedule, now + 60_000L)
+            onComplete()
+            return
         }
 
-        // Re-arm the next occurrence of start & end alarms
-        alarms.scheduleNextFor(schedule, now + 60_000L)
+        // Pre-mark app-initiated change so monitor service won't treat it as manual silence
+        prefs.lastAppInitiatedChangeMillis = System.currentTimeMillis() + 1500L
+
+        BeepPlayer.playMuteBeeps(context, prefs.beepOnMuteUnmute) {
+            val applied = audio.applySilentMode(schedule.mode)
+            if (!applied) {
+                prefs.addHistory(HistoryEventType.PERMISSION_MISSING, schedule.name)
+                notifications.showPermissionMissingNotification()
+            } else {
+                val timer = ActiveTimer(
+                    endTimeMillis = endMs,
+                    totalDurationMillis = (endMs - now).coerceAtLeast(60_000L),
+                    source = TimerSource.SCHEDULE,
+                    targetMode = schedule.mode,
+                    restoreVolumePercent = schedule.restoreVolumePercent,
+                    scheduleId = schedule.id,
+                    label = schedule.name
+                )
+                prefs.activeTimer = timer
+                updateServiceNotification(timer)
+                prefs.addHistory(
+                    HistoryEventType.SCHEDULE_STARTED,
+                    "${schedule.name} → ${ScheduleCalculator.formatTimestampClock(endMs)}"
+                )
+            }
+
+            // Re-arm the next occurrence of start & end alarms
+            alarms.scheduleNextFor(schedule, now + 60_000L)
+            onComplete()
+        }
     }
 
-    fun handleScheduleEnd(scheduleId: String) {
-        val schedule = getAllSchedules().firstOrNull { it.id == scheduleId } ?: return
+    fun handleScheduleEnd(scheduleId: String, onComplete: () -> Unit = {}) {
+        val schedule = getAllSchedules().firstOrNull { it.id == scheduleId } ?: run {
+            onComplete()
+            return
+        }
         val restored = audio.restoreNormalMode(schedule.restoreVolumePercent)
         if (!restored) {
             prefs.addHistory(HistoryEventType.PERMISSION_MISSING, schedule.name)
             notifications.showPermissionMissingNotification()
-        } else {
-            if (prefs.activeTimer?.scheduleId == scheduleId) {
-                alarms.cancelUnmuteTimer()
-                prefs.activeTimer = null
-            }
-            updateServiceNotification(prefs.activeTimer)
-            notifications.showUnmutedNotification()
-            prefs.addHistory(HistoryEventType.UNMUTED, schedule.name)
+            alarms.scheduleNextFor(schedule, System.currentTimeMillis() + 60_000L)
+            onComplete()
+            return
         }
+
+        if (prefs.activeTimer?.scheduleId == scheduleId) {
+            alarms.cancelUnmuteTimer()
+            prefs.activeTimer = null
+        }
+        updateServiceNotification(prefs.activeTimer)
+        notifications.showUnmutedNotification()
+        prefs.addHistory(HistoryEventType.UNMUTED, schedule.name)
 
         // Re-arm future occurrences
         alarms.scheduleNextFor(schedule, System.currentTimeMillis() + 60_000L)
+
+        BeepPlayer.playUnmuteBeeps(context, prefs.beepOnMuteUnmute, onComplete)
+    }
+
+    // ---- Full-Year Date Reminders (Alarm Bell) ----
+    fun upsertDateReminder(reminder: DateReminder) {
+        val list = prefs.getDateReminders().toMutableList()
+        val index = list.indexOfFirst { it.id == reminder.id }
+        if (index >= 0) {
+            list[index] = reminder
+        } else {
+            list.add(reminder)
+        }
+        prefs.saveDateReminders(list)
+        if (reminder.enabled) {
+            alarms.scheduleDateReminder(reminder)
+        } else {
+            alarms.cancelDateReminder(reminder.id)
+        }
+    }
+
+    fun toggleDateReminder(reminderId: String, enabled: Boolean) {
+        val list = prefs.getDateReminders().toMutableList()
+        val index = list.indexOfFirst { it.id == reminderId }
+        if (index < 0) return
+        val updated = list[index].copy(enabled = enabled)
+        list[index] = updated
+        prefs.saveDateReminders(list)
+        if (enabled) {
+            alarms.scheduleDateReminder(updated)
+        } else {
+            alarms.cancelDateReminder(reminderId)
+        }
+    }
+
+    fun deleteDateReminder(reminderId: String) {
+        val list = prefs.getDateReminders().filterNot { it.id == reminderId }
+        prefs.saveDateReminders(list)
+        alarms.cancelDateReminder(reminderId)
+    }
+
+    fun handleDateReminderTriggered(
+        reminderId: String,
+        isSnooze: Boolean = false,
+        snoozeTitle: String? = null,
+        snoozeNote: String? = null,
+        snoozeDateTime: String? = null
+    ) {
+        val reminder = prefs.getDateReminders().firstOrNull { it.id == reminderId }
+        val title = snoozeTitle ?: reminder?.title ?: ""
+        val note = snoozeNote ?: reminder?.note ?: ""
+        val dateTime = snoozeDateTime ?: reminder?.let {
+            DateReminderCalculator.formatDateTime(it, prefs.language)
+        }.orEmpty()
+
+        // Start alarm bell ringing foreground service + full-screen alarm screen
+        val bellIntent = Intent(context, AlarmBellService::class.java).apply {
+            action = AlarmBellService.ACTION_START
+            putExtra(AlarmBellService.EXTRA_REMINDER_ID, reminderId)
+            putExtra(AlarmBellService.EXTRA_TITLE, title)
+            putExtra(AlarmBellService.EXTRA_NOTE, note)
+            putExtra(AlarmBellService.EXTRA_DATE_TIME, dateTime)
+        }
+        runCatching {
+            ContextCompat.startForegroundService(context, bellIntent)
+        }
+
+        prefs.addHistory(
+            HistoryEventType.DATE_ALARM_TRIGGERED,
+            if (dateTime.isNotBlank()) "$title • $dateTime" else title
+        )
+
+        if (!isSnooze && reminder != null) {
+            if (reminder.alsoSilence) {
+                startManualSilent(
+                    durationMinutes = reminder.silenceMinutes.coerceAtLeast(5),
+                    mode = prefs.defaultSilentMode,
+                    restoreVolumePercent = prefs.defaultRestoreVolumePercent,
+                    source = TimerSource.SCHEDULE,
+                    label = reminder.title
+                )
+            }
+            if (reminder.repeatYearly) {
+                // Re-arm for next year (handles leap years like Feb 29)
+                alarms.scheduleDateReminder(reminder, System.currentTimeMillis() + 60_000L)
+            } else {
+                // One-time date alarm completed -> disable cleanly
+                toggleDateReminder(reminder.id, false)
+            }
+        }
+    }
+
+    fun snoozeDateReminder(
+        reminderId: String,
+        title: String,
+        note: String,
+        dateTime: String,
+        minutes: Int = 10
+    ) {
+        val triggerAt = System.currentTimeMillis() + minutes * 60_000L
+        alarms.scheduleDateReminderSnooze(reminderId, title, note, dateTime, triggerAt)
+        prefs.addHistory(
+            HistoryEventType.DATE_ALARM_SNOOZED,
+            "$title • +${minutes}m"
+        )
     }
 
     fun syncMonitorServiceState() {
@@ -316,6 +477,11 @@ class TimerCoordinator(private val context: Context) {
                 context.stopService(intent)
             }
         }
+        TimerWidgetProvider.updateAllWidgets(context)
+    }
+
+    fun refreshTimerNotificationAndWidget() {
+        updateServiceNotification(prefs.activeTimer)
     }
 
     fun restoreAllAfterBootOrTimeChange() {
@@ -324,7 +490,7 @@ class TimerCoordinator(private val context: Context) {
         val active = prefs.activeTimer
         if (active != null) {
             if (active.endTimeMillis <= now) {
-                restoreNormalNow(showAlert = true)
+                restoreNormalNow(showAlert = true, playBeep = true)
             } else {
                 alarms.scheduleUnmuteAt(active.endTimeMillis)
             }
@@ -333,11 +499,15 @@ class TimerCoordinator(private val context: Context) {
         // 2. Reschedule all daily schedules and prayer times
         alarms.rescheduleAll(getAllSchedules())
 
-        // 3. Restart foreground monitor service if enabled
+        // 3. Reschedule all full-year date reminder alarms
+        alarms.rescheduleAllDateReminders(prefs.getDateReminders())
+
+        // 4. Restart foreground monitor service & refresh widget
         syncMonitorServiceState()
     }
 
     private fun updateServiceNotification(activeTimer: ActiveTimer?) {
+        TimerWidgetProvider.updateAllWidgets(context)
         if (prefs.autoDetectEnabled || activeTimer != null) {
             syncMonitorServiceState()
             val intent = Intent(context, RingerMonitorService::class.java).apply {

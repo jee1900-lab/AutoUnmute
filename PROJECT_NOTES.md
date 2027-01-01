@@ -3,55 +3,47 @@
 ## Summary
 - **Project:** `AutoUnmute` (saved in Antigravity project `AutoUnmute`)
 - **Package:** `com.autounmute.app`
-- **Repository:** https://github.com/jee1900-lab/AutoUnmute (`main` branch)
-- **Current Release:** `v1.0.0` — https://github.com/jee1900-lab/AutoUnmute/releases/tag/v1.0.0
-- **Direct APK Download:** https://github.com/jee1900-lab/AutoUnmute/raw/main/releases/AutoUnmute-v1.0.0.apk (`15.1 MB`, debug APK)
+- **Repository:** https://github.com/jee1900-lab/AutoUnmute
+- **Current Version:** `v1.1.0` (`versionCode = 2`)
 - **Default Language:** Urdu (`ur`, RTL) with in-app toggle to English (`en`, LTR)
 
-## What Has Been Built (v1.0.0)
-User selected **Option 3** (all features combined) plus a dedicated **Prayer Times (نماز کے اوقات)** tab:
-1. **Timer Tab (`TimerScreen`)**
-   - Manual temporary silent/vibrate timer (`15m–240m`, quick chips + slider).
-   - Restore volume option (previous saved volume or fixed `20–100%`).
-   - Live countdown ring with `+15 min`, `Restore Now`, and `Cancel` actions (mirrored in notification).
-   - Quick toggle card for Auto-Detect.
-2. **Prayer Tab (`PrayerScreen`)**
-   - 6 configurable prayer slots: **Fajr (فجر), Dhuhr (ظہر), Jummah (جمعہ), Asr (عصر), Maghrib (مغرب), Isha (عشاء)**.
-   - Exact **Silent at** and **Normal at** time pickers + quick duration chips (`10/15/20/25/30` min; Jummah `30/45/60/75` min).
-   - All prayers default to **OFF** until the user sets local masjid times and enables them.
-   - When **Jummah** is enabled, **Dhuhr** automatically skips Fridays.
-   - Live **Next Prayer** summary card with countdown, shared Silent/Vibrate mode, restore volume slider, and Enable All / Disable All actions.
-3. **Schedules Tab (`SchedulesScreen`)**
-   - Custom recurring daily schedules (including overnight ranges like `23:00 → 06:30`).
-   - Preset chips, day-of-week filters, edit/delete/toggle.
-4. **Settings Tab (`SettingsScreen`)**
-   - Auto-detect config (`Silent only` vs `Silent & Vibrate`, default duration, notify on unmute).
-   - Live permissions checklist: DND Policy Access, Notifications (`POST_NOTIFICATIONS`), Exact Alarms, Battery Optimization Exemption.
-   - Language switch (`اردو` / `English`).
-   - Recent activity log with clear button.
-5. **System Integration**
-   - `RingerMonitorService` (foreground `specialUse` service listening to `RINGER_MODE_CHANGED_ACTION` with app-initiated change loop guard).
-   - `QuickSilentTileService` (one-tap Quick Settings tile).
-   - `AlarmScheduler` (`setExactAndAllowWhileIdle` with fallback) & `BootReceiver` (restores timers, schedules, and prayer alarms after reboot/time change).
+## What's New in v1.1.0
+1. **Beep Alerts on Mute & Unmute (`BeepPlayer.kt`)**
+   - Plays **3 crisp descending beeps** (`beep-beep-beep`) with subtle vibration **before** muting (manual timer, daily/prayer schedule) or via alarm stream upon auto-detection.
+   - Plays **2 crisp rising beeps** when unmuting / restoring Normal mode.
+   - Synthesized cleanly via `AudioTrack` PCM sine waves with 10ms fade-in/fade-out envelopes (no pops, zero extra audio asset bloat).
+   - Settings card **"بیپ آواز اور لاک اسکرین" (Beep Alerts & Lock Screen)** with toggle (default ON) and live **Test Mute Beep** / **Test Unmute Beep** buttons.
+2. **Live Lock-Screen Countdown Timer + Widget**
+   - Upgraded ongoing silent timer notification to a dedicated silent lock-screen-visible channel (`auto_unmute_timer_lockscreen`, `IMPORTANCE_DEFAULT`, `VISIBILITY_PUBLIC`) with native Android countdown chronometer (`setUsesChronometer(true)` + `setChronometerCountDown(true)`), live progress bar, and quick action buttons (`ابھی نارمل کریں`, `+15 منٹ`, `منسوخ`).
+   - Added toggle in Settings (`لاک اسکرین پر کاؤنٹ ڈاؤن ٹائمر`, default ON).
+   - Added native home/lock-screen countdown widget (`TimerWidgetProvider`, `res/layout/widget_timer.xml`, `widgetCategory="home_screen|keyguard"`).
+3. **Full-Year Date Schedule & Alarm Bell (`DateReminder`, `AlarmBellService`, `AlarmRingingActivity`)**
+   - Inside the **Schedules (شیڈول)** tab, added a segmented switcher: **روزانہ شیڈول (Daily)** | **تاریخ و سال الارم (Date Alarms)**.
+   - Users can pick any **date, month, and year** (2027, 2028, 2030, 2032, 2035, 2040, up to 2100) + exact time.
+   - Supports optional **Repeat every year** (including leap-year Feb 29 handling) and optional **Also silence phone** when the alarm rings.
+   - Uses `AlarmManager.setAlarmClock` for exact wake-up even in Doze mode; re-arms across reboots/time changes via `BootReceiver`.
+   - Rings a looping **alarm bell** (`AlarmBellService` with `USAGE_ALARM` + vibration + 2-minute safety auto-stop) and opens a full-screen lock-screen alarm screen (`AlarmRingingActivity`) with **Dismiss** and **Snooze 10 min** actions.
+   - Cards show countdown badges (`آج`, `کل`, `X دن باقی`, `مکمل ہو گیا`).
 
-## Key Files
-- `app/src/main/java/com/autounmute/app/MainActivity.kt` — App host, RTL/LTR layout direction, 4-tab navigation.
-- `app/src/main/java/com/autounmute/app/ui/Screens.kt` — Timer, Schedules, and Settings screens.
-- `app/src/main/java/com/autounmute/app/ui/PrayerScreen.kt` — Prayer Times screen.
-- `app/src/main/java/com/autounmute/app/ui/ScheduleEditorDialog.kt` — Add/edit custom schedule modal.
-- `app/src/main/java/com/autounmute/app/ui/Strings.kt` — Full Urdu & English translations.
-- `app/src/main/java/com/autounmute/app/data/PrefsStore.kt` — SharedPreferences + JSON persistence + reactive version flow.
-- `app/src/main/java/com/autounmute/app/system/TimerCoordinator.kt` — Central coordinator for manual timers, auto-detect, schedules, and prayer slots.
-- `app/src/main/java/com/autounmute/app/util/PrayerScheduleHelper.kt` — Prayer slots, Jummah Friday override, and next-prayer lookup.
-- `app/src/main/java/com/autounmute/app/util/ScheduleCalculator.kt` — Next-trigger calculation including overnight & weekday wrap.
-- `app/src/test/java/com/autounmute/app/` — Unit tests (`ScheduleCalculatorTest`, `PrayerScheduleHelperTest`).
+## Key Files Added / Updated (v1.1.0)
+- `app/src/main/java/com/autounmute/app/system/BeepPlayer.kt` — Synthesized 3-beep mute & 2-beep unmute alerts.
+- `app/src/main/java/com/autounmute/app/util/DateReminderCalculator.kt` — Multi-year date calculation, leap-year handling, days-until badges, Urdu/English formatting.
+- `app/src/main/java/com/autounmute/app/service/AlarmBellService.kt` — Foreground looping alarm bell service with full-screen notification.
+- `app/src/main/java/com/autounmute/app/AlarmRingingActivity.kt` — Lock-screen alarm UI with Dismiss and Snooze 10m.
+- `app/src/main/java/com/autounmute/app/widget/TimerWidgetProvider.kt` — Live countdown home/lock-screen widget.
+- `app/src/main/java/com/autounmute/app/ui/DateReminderEditorDialog.kt` — Full-year DatePickerDialog + TimePickerDialog modal.
+- `app/src/main/res/layout/widget_timer.xml`, `app/src/main/res/xml/timer_widget_info.xml`, `app/src/main/res/drawable/widget_bg.xml` — Widget layout & metadata.
+- `app/src/test/java/com/autounmute/app/DateReminderCalculatorTest.kt` — 6 new unit tests covering 2027–2040 dates, leap years, yearly repeats, and formatting.
 
-## Build & Verification
-- Last command: `gradle testDebugUnitTest assembleDebug --no-daemon`
-- Result: `BUILD SUCCESSFUL` (0 errors, 0 warnings)
-- Unit tests: **10/10 passed** (5 in `ScheduleCalculatorTest`, 5 in `PrayerScheduleHelperTest`)
-- Note: GitHub release-asset upload via `uploads.github.com` returned HTTP 401 with the scoped integration token, so the APK is committed under `releases/AutoUnmute-v1.0.0.apk` for direct `github.com/raw` download.
+## What Was Built in v1.0.0
+1. **Timer Tab (`TimerScreen`)** — Manual temporary silent/vibrate timer (`15m–240m`), restore volume, live countdown ring, auto-detect quick card.
+2. **Prayer Tab (`PrayerScreen`)** — 6 configurable prayer slots (Fajr, Dhuhr, Jummah overriding Dhuhr on Fridays, Asr, Maghrib, Isha).
+3. **Schedules Tab (`SchedulesScreen`)** — Custom recurring daily schedules (including overnight ranges).
+4. **Settings Tab (`SettingsScreen`)** — Auto-detect config, live permissions checklist, Urdu/English language switch, recent activity log.
+5. **System Integration** — `RingerMonitorService`, `QuickSilentTileService`, `AlarmScheduler`, `BootReceiver`.
 
-## Status / Next Step
-- User has tested `v1.0.0` on their phone and said it works well overall, and wants to think through some changes to request next.
-- Ready to resume right from here when the user shares the desired changes (then rebuild, re-test, bump version/tag, and update `releases/` APK on GitHub).
+## Build & Verification (v1.1.0)
+- Command: `gradle testDebugUnitTest assembleDebug --no-daemon` (using Google Maven Central mirror init script when `repo.maven.apache.org` rate-limits).
+- Result: `BUILD SUCCESSFUL` (0 errors, 0 warnings).
+- Unit tests: **16/16 passed** (`DateReminderCalculatorTest`: 6, `PrayerScheduleHelperTest`: 5, `ScheduleCalculatorTest`: 5).
+- APK artifact: `releases/AutoUnmute-v1.1.0.apk`.

@@ -110,6 +110,118 @@ class AlarmScheduler(private val context: Context) {
         schedules.forEach { scheduleNextFor(it) }
     }
 
+    fun scheduleDateReminder(
+        reminder: com.autounmute.app.data.DateReminder,
+        fromMillis: Long = System.currentTimeMillis()
+    ) {
+        cancelDateReminder(reminder.id)
+        if (!reminder.enabled) return
+        val triggerAt = com.autounmute.app.util.DateReminderCalculator
+            .nextTriggerTimeMillis(reminder, fromMillis) ?: return
+
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_DATE_REMINDER
+            putExtra(AlarmReceiver.EXTRA_REMINDER_ID, reminder.id)
+            putExtra(AlarmReceiver.EXTRA_IS_SNOOZE, false)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            com.autounmute.app.util.DateReminderCalculator.requestCodeFor(reminder.id),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        setAlarmClockOrFallback(triggerAt, pi)
+    }
+
+    fun scheduleDateReminderSnooze(
+        reminderId: String,
+        title: String,
+        note: String,
+        dateTime: String,
+        triggerAtMillis: Long
+    ) {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_DATE_REMINDER
+            putExtra(AlarmReceiver.EXTRA_REMINDER_ID, reminderId)
+            putExtra(AlarmReceiver.EXTRA_IS_SNOOZE, true)
+            putExtra(AlarmReceiver.EXTRA_SNOOZE_TITLE, title)
+            putExtra(AlarmReceiver.EXTRA_SNOOZE_NOTE, note)
+            putExtra(AlarmReceiver.EXTRA_SNOOZE_DATETIME, dateTime)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            com.autounmute.app.util.DateReminderCalculator.snoozeRequestCodeFor(reminderId),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        setAlarmClockOrFallback(triggerAtMillis, pi)
+    }
+
+    fun cancelDateReminder(reminderId: String) {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = AlarmReceiver.ACTION_DATE_REMINDER
+        }
+        PendingIntent.getBroadcast(
+            context,
+            com.autounmute.app.util.DateReminderCalculator.requestCodeFor(reminderId),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let {
+            alarmManager.cancel(it)
+            it.cancel()
+        }
+        PendingIntent.getBroadcast(
+            context,
+            com.autounmute.app.util.DateReminderCalculator.snoozeRequestCodeFor(reminderId),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let {
+            alarmManager.cancel(it)
+            it.cancel()
+        }
+    }
+
+    fun rescheduleAllDateReminders(reminders: List<com.autounmute.app.data.DateReminder>) {
+        reminders.forEach { scheduleDateReminder(it) }
+    }
+
+    private fun setAlarmClockOrFallback(triggerAtMillis: Long, pendingIntent: PendingIntent) {
+        val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+        try {
+            if (canExact) {
+                val showIntent = Intent(context, com.autounmute.app.MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+                val showPi = PendingIntent.getActivity(
+                    context,
+                    REQUEST_CODE_ALARM_CLOCK_SHOW,
+                    showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAtMillis, showPi),
+                    pendingIntent
+                )
+            } else {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMillis,
+                    pendingIntent
+                )
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        }
+    }
+
     private fun setExactOrFallback(triggerAtMillis: Long, pendingIntent: PendingIntent) {
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             alarmManager.canScheduleExactAlarms()
@@ -141,5 +253,6 @@ class AlarmScheduler(private val context: Context) {
 
     companion object {
         private const val REQUEST_CODE_UNMUTE = 1001
+        private const val REQUEST_CODE_ALARM_CLOCK_SHOW = 1002
     }
 }
